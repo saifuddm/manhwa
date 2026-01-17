@@ -1,6 +1,6 @@
 # Manhwa Image Extractor
 
-Extract and merge chapter images from AsuraScans into single vertical images.
+Extract and merge chapter images from AsuraScans into multi-page PDFs optimized for phone reading.
 
 ## Getting Started
 
@@ -54,13 +54,13 @@ python extract_images.py "https://asuracomic.net/series/murim-login-3236662a/cha
 
 #### Options
 
-| Flag | Description |
-|------|-------------|
-| `-n N, --next N` | Download the next N chapters after the specified one |
-| `-w N, --workers N` | Number of parallel download workers (default: 1) |
-| `--skip-merge` | Only extract image URLs to JSON, skip downloading/merging |
+| Flag                | Description                                               |
+| ------------------- | --------------------------------------------------------- |
+| `-n N, --next N`    | Download the next N chapters after the specified one      |
+| `-w N, --workers N` | Number of parallel download workers (default: 1)          |
+| `--skip-merge`      | Only extract image URLs to JSON, skip downloading/merging |
 
-### Merge Images (Standalone)
+### Merge to PDF (Standalone)
 
 If you already have extracted JSON data:
 
@@ -70,14 +70,14 @@ python merge_images.py data/chapter.json
 
 Specify output path:
 ```bash
-python merge_images.py data/chapter.json -o output/chapter.png
+python merge_images.py data/chapter.json -o output/chapter.pdf
 ```
 
 #### Options
 
-| Flag | Description |
-|------|-------------|
-| `-o, --output PATH` | Output path for merged image |
+| Flag                | Description                                      |
+| ------------------- | ------------------------------------------------ |
+| `-o, --output PATH` | Output path for merged PDF                       |
 | `-w N, --workers N` | Number of parallel download workers (default: 1) |
 
 ## Output Structure
@@ -85,7 +85,7 @@ python merge_images.py data/chapter.json -o output/chapter.png
 ```
 manhwa/
 ├── data/           # Extracted JSON files with image URLs
-├── processed/      # Successfully merged chapter images
+├── processed/      # Successfully merged chapter PDFs
 └── failed/         # Partial merges + failure reports (if downloads failed)
 ```
 
