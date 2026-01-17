@@ -188,7 +188,7 @@ def process_chapter(url: str, data_dir: Path, processed_dir: Path, skip_merge: b
         # Merge images unless skipped
         if not skip_merge:
             print("\n=== Merging images ===\n")
-            output_path = processed_dir / f"{safe_title}.png"
+            output_path = processed_dir / f"{safe_title}.pdf"
             merge_success = download_and_merge(
                 json_path, output_path, workers=workers)
             return merge_success, json_path
@@ -291,7 +291,7 @@ def main():
             if json_path and json_path.exists():
                 # JSON exists, just retry the merge
                 print(f"\n=== Retrying: {json_path.stem} ===\n")
-                output_path = processed_dir / f"{json_path.stem}.png"
+                output_path = processed_dir / f"{json_path.stem}.pdf"
                 if download_and_merge(json_path, output_path, workers=args.workers):
                     retry_success += 1
                     successful += 1
