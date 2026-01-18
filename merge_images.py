@@ -1,5 +1,5 @@
 """
-Script to download images from extracted_images.json and merge them into a multi-page PDF.
+Script to download images from extracted_images.json and create a multi-page PDF.
 
 Can be used standalone or imported by extract_images.py.
 """
@@ -59,115 +59,122 @@ def download_image(url: str, headers: dict = None) -> tuple[Image.Image | None, 
         return None, failure_info
 
 
-def merge_images_vertical(images: list[Image.Image]) -> Image.Image:
-    """Merge multiple images vertically into a single image."""
-    if not images:
-        raise ValueError("No images to merge")
-
-    # Calculate total dimensions
-    # Min width as the bigger images are banners
-    max_width = min(img.width for img in images)
-    total_height = sum(img.height for img in images)
-
-    # Create new image with combined height
-    # Use RGB mode for output, or RGBA if any image has transparency
-    has_alpha = any(img.mode in ('RGBA', 'LA', 'PA') for img in images)
-    mode = 'RGBA' if has_alpha else 'RGB'
-
-    merged = Image.new(mode, (max_width, total_height),
-                       (255, 255, 255, 255) if has_alpha else (255, 255, 255))
-
-    # Paste each image
-    y_offset = 0
-    for img in images:
-        # Convert to appropriate mode if needed
-        if img.mode != mode:
-            img = img.convert(mode)
-
-        # Center horizontally if image is narrower than max width
-        x_offset = (max_width - img.width) // 2
-        merged.paste(img, (x_offset, y_offset))
-        y_offset += img.height
-
-    return merged
+def prepare_image_for_pdf(img: Image.Image) -> Image.Image:
+    """Convert image to RGB mode suitable for PDF."""
+    if img.mode == 'RGBA':
+        # Create white background
+        background = Image.new('RGB', img.size, (255, 255, 255))
+        # Use alpha channel as mask
+        background.paste(img, mask=img.split()[3])
+        return background
+    elif img.mode != 'RGB':
+        return img.convert('RGB')
+    return img
 
 
-def save_as_pdf(image: Image.Image, output_path: Path) -> None:
+def save_images_as_pdf(images: list[Image.Image], output_path: Path) -> None:
     """
-    Save an image as a multi-page PDF document.
+    Save a list of images as a multi-page PDF document.
 
-    Uses the image width as page width, with pages split at a comfortable
-    height for reading (16:9 aspect ratio per page, similar to phone screens).
+    Images are placed sequentially on pages. When an image doesn't fit
+    on the remaining page space, a new page is started. Images taller
+    than a page are split across multiple pages.
+
+    Uses 16:9 aspect ratio pages (good for phone viewing).
 
     Args:
-        image: PIL Image to save
+        images: List of PIL Images to save
         output_path: Path to save the PDF
     """
-    # Convert RGBA to RGB if needed (PDF doesn't support transparency well)
-    if image.mode == 'RGBA':
-        # Create white background
-        background = Image.new('RGB', image.size, (255, 255, 255))
-        # Use alpha channel as mask
-        background.paste(image, mask=image.split()[3])
-        image = background
-    elif image.mode != 'RGB':
-        image = image.convert('RGB')
+    if not images:
+        raise ValueError("No images to save")
 
-    # Page dimensions: use image width, height is 16:9 ratio (good for phone viewing)
-    page_width = image.width
+    # Calculate page dimensions
+    # Use min width (bigger images are usually banners)
+    page_width = min(img.width for img in images)
     page_height = int(page_width * 16 / 9)  # 16:9 aspect ratio
 
-    # Calculate number of pages needed
-    total_pages = (image.height + page_height - 1) // page_height
-
-    print(
-        f"Splitting into {total_pages} pages ({page_width}x{page_height} each)...")
+    print(f"Creating PDF with page size {page_width}x{page_height}...")
 
     c = canvas.Canvas(str(output_path), pagesize=(page_width, page_height))
 
-    # Split image into pages
-    y_offset = 0
-    for page_num in range(total_pages):
-        # Calculate the crop region for this page
-        top = y_offset
-        bottom = min(y_offset + page_height, image.height)
-        chunk_height = bottom - top
+    # Track position on current page (from top, so 0 = top of page)
+    y_used = 0
+    page_num = 1
 
-        # Crop the image chunk for this page
-        page_img = image.crop((0, top, page_width, bottom))
+    for img in images:
+        img = prepare_image_for_pdf(img)
 
-        # Save chunk to buffer
-        img_buffer = BytesIO()
-        page_img.save(img_buffer, format='PNG')
-        img_buffer.seek(0)
-        img_reader = ImageReader(img_buffer)
+        # Scale image to fit page width if needed
+        if img.width != page_width:
+            scale = page_width / img.width
+            new_height = int(img.height * scale)
+            img = img.resize((page_width, new_height),
+                             Image.Resampling.LANCZOS)
 
-        # Draw at top of page (PDF coordinates start from bottom)
-        # Position image at top of page
-        y_position = page_height - chunk_height
-        c.drawImage(
-            img_reader,
-            0, y_position,
-            width=page_width,
-            height=chunk_height
-        )
+        img_height = img.height
+        img_offset = 0  # How much of this image we've drawn
 
-        # Add new page if not the last one
-        if page_num < total_pages - 1:
-            c.showPage()
+        while img_offset < img_height:
+            remaining_page_space = page_height - y_used
+            remaining_img_height = img_height - img_offset
 
-        y_offset += page_height
+            # If no space left on page, start a new one
+            if remaining_page_space <= 0:
+                c.showPage()
+                page_num += 1
+                y_used = 0
+                remaining_page_space = page_height
+
+            # Calculate how much of the image to draw on this page
+            draw_height = min(remaining_page_space, remaining_img_height)
+
+            # Crop the portion of the image to draw
+            if draw_height < remaining_img_height:
+                # Need to crop - take from current offset
+                crop_box = (0, img_offset, page_width,
+                            img_offset + draw_height)
+                img_chunk = img.crop(crop_box)
+            else:
+                # Draw remaining portion
+                if img_offset > 0:
+                    crop_box = (0, img_offset, page_width, img_height)
+                    img_chunk = img.crop(crop_box)
+                else:
+                    img_chunk = img
+
+            # Convert to ImageReader
+            img_buffer = BytesIO()
+            img_chunk.save(img_buffer, format='JPEG',
+                           quality=85, optimize=True)
+            img_buffer.seek(0)
+            img_reader = ImageReader(img_buffer)
+
+            # PDF coordinates start from bottom, so calculate y position
+            # We want to draw at (page_height - y_used - draw_height) from bottom
+            pdf_y = page_height - y_used - draw_height
+
+            c.drawImage(
+                img_reader,
+                0, pdf_y,
+                width=page_width,
+                height=draw_height
+            )
+
+            y_used += draw_height
+            img_offset += draw_height
 
     c.save()
+    print(f"Created {page_num} page PDF.")
 
 
 def download_and_merge(json_path: str | Path, output_path: str | Path, failed_dir: str | Path = None, workers: int = 1) -> bool:
     """
-    Download images from JSON file and merge into a multi-page PDF.
+    Download images from JSON file and save as a multi-page PDF.
 
     Args:
         json_path: Path to JSON file containing image data
-        output_path: Path to save the merged PDF
+        output_path: Path to save the PDF
         failed_dir: Directory to save failed downloads (default: "failed" next to output)
         workers: Number of parallel download workers (default: 1)
 
@@ -189,7 +196,7 @@ def download_and_merge(json_path: str | Path, output_path: str | Path, failed_di
     image_data.sort(key=lambda x: x["order"])
 
     total = len(image_data)
-    print(f"Found {total} images to download and merge.")
+    print(f"Found {total} images to download.")
     if workers > 1:
         print(f"Using {workers} parallel workers.\n")
     else:
@@ -251,10 +258,6 @@ def download_and_merge(json_path: str | Path, output_path: str | Path, failed_di
         print("\nNo images were downloaded successfully!")
         return False
 
-    print(f"\nMerging {len(downloaded_images)} images...")
-    merged = merge_images_vertical(downloaded_images)
-    print(f"Merged image size: {merged.width}x{merged.height}")
-
     # Determine where to save based on failures
     has_failures = len(failures) > 0
 
@@ -283,9 +286,9 @@ def download_and_merge(json_path: str | Path, output_path: str | Path, failed_di
         output_path.parent.mkdir(parents=True, exist_ok=True)
         final_output_path = output_path
 
-    # Save as multi-page PDF
-    print("Saving as PDF...")
-    save_as_pdf(merged, final_output_path)
+    # Save directly to PDF
+    print(f"\nSaving {len(downloaded_images)} images to PDF...")
+    save_images_as_pdf(downloaded_images, final_output_path)
 
     print(f"\nSaved to {final_output_path}")
 
@@ -298,7 +301,7 @@ def download_and_merge(json_path: str | Path, output_path: str | Path, failed_di
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Download images from JSON and merge into a multi-page PDF."
+        description="Download images from JSON and save as a multi-page PDF."
     )
     parser.add_argument(
         "json_path",
@@ -307,7 +310,7 @@ def main():
     parser.add_argument(
         "-o", "--output",
         default=None,
-        help="Output path for merged PDF (default: based on input filename)"
+        help="Output path for PDF (default: based on input filename)"
     )
     parser.add_argument(
         "-w", "--workers",
