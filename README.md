@@ -92,3 +92,15 @@ manhwa/
 ## Retry Failed Downloads
 
 If some images fail to download, the script will prompt you to retry. Failed chapters are saved to the `failed/` directory with a `_failures.json` report containing details about what went wrong.
+
+## ⚠️ Disclaimer
+
+This project is provided for **educational and personal use only**.
+
+- **No affiliation**: This tool is not affiliated with, endorsed by, or associated with AsuraScans or any content providers.
+- **User responsibility**: Users are solely responsible for ensuring their use of this tool complies with all applicable laws, regulations, and the terms of service of any websites they interact with.
+- **No content hosted**: This tool does not host, store, or distribute any copyrighted content. It merely automates the downloading of publicly accessible web pages.
+- **Respect content creators**: Please support the original creators and publishers of manhwa/webtoons through official channels when possible.
+- **No warranty**: This software is provided "as is" without warranty of any kind. The author(s) shall not be held liable for any damages or legal issues arising from the use or misuse of this tool.
+
+By using this tool, you acknowledge that you have read and understood this disclaimer and agree to use the software responsibly and in accordance with all applicable laws.
